@@ -1,25 +1,31 @@
 FROM ubuntu:22.04 AS tmp
 
-RUN apt-get update && apt-get upgrade -y
-RUN apt-get install build-essential -y
-RUN apt-get install -y git-core wget unzip jq curl
+RUN apt-get update && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends \
+        build-essential \
+        git-core \
+        wget \
+        unzip \
+        jq \
+        curl \
+    && rm -rf /var/lib/apt/lists/*
 
 # Install OpenJDK 21.0.7
-RUN wget https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.7%2B6/OpenJDK21U-jdk_x64_linux_hotspot_21.0.7_6.tar.gz
+RUN wget https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.7%2B6/OpenJDK21U-jdk_x64_linux_hotspot_21.0.7_6.tar.gz \
+    && mkdir -p /usr/java/ \
+    && mv OpenJDK21U-jdk_x64_linux_hotspot_21.0.7_6.tar.gz /usr/java/ \
+    && cd /usr/java && tar -xzf OpenJDK21U-jdk_x64_linux_hotspot_21.0.7_6.tar.gz \
+    && mv /usr/java/jdk-21.0.7+6 /usr/java/jdk-21.0.7 \
+    && rm -f /usr/java/OpenJDK21U-jdk_x64_linux_hotspot_21.0.7_6.tar.gz
 
-RUN mv OpenJDK21U-jdk_x64_linux_hotspot_21.0.7_6.tar.gz /usr/java
-RUN mkdir -p /usr/java/
-RUN cd /usr/java && tar -xzvf OpenJDK21U-jdk_x64_linux_hotspot_21.0.7_6.tar.gz
-RUN mv /usr/java/jdk-21.0.7+6 /usr/java/jdk-21.0.7
+RUN echo 'JAVA_HOME=/usr/java/jdk-21.0.7' >> /etc/profile \
+    && echo 'PATH=$PATH:$HOME/bin:$JAVA_HOME/bin' >> /etc/profile \
+    && echo 'export JAVA_HOME' >> /etc/profile \
+    && echo 'export JRE_HOME' >> /etc/profile \
+    && echo 'export PATH' >> /etc/profile
 
-RUN echo 'JAVA_HOME=/usr/java/jdk-21.0.7' >> /etc/profile
-RUN echo 'PATH=$PATH:$HOME/bin:$JAVA_HOME/bin' >> /etc/profile
-RUN echo 'export JAVA_HOME' >> /etc/profile
-RUN echo 'export JRE_HOME' >> /etc/profile
-RUN echo 'export PATH' >> /etc/profile
-
-RUN update-alternatives --install "/usr/bin/java" "java" "/usr/java/jdk-21.0.7/bin/java" 1
-RUN update-alternatives --install "/usr/bin/javac" "javac" "/usr/java/jdk-21.0.7/bin/javac" 1
+RUN update-alternatives --install "/usr/bin/java" "java" "/usr/java/jdk-21.0.7/bin/java" 1 \
+    && update-alternatives --install "/usr/bin/javac" "javac" "/usr/java/jdk-21.0.7/bin/javac" 1
 
 RUN wget -O docker-entrypoint.sh https://raw.githubusercontent.com/supertokens/supertokens-docker-postgresql/master/docker-entrypoint.sh
 
@@ -65,11 +71,11 @@ COPY --from=tmp --chown=supertokens /supertokens-root/ee /usr/lib/supertokens/ee
 COPY --from=tmp --chown=supertokens /supertokens-root/temp/config.yaml /usr/lib/supertokens/config.yaml
 COPY --from=tmp --chown=supertokens /supertokens-root/version.yaml /usr/lib/supertokens/version.yaml
 COPY --from=tmp --chown=supertokens /docker-entrypoint.sh /usr/local/bin/
-RUN mkdir -p /lib/supertokens
-RUN chown -R supertokens:supertokens /lib/supertokens
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
-RUN echo "$(md5sum /usr/lib/supertokens/config.yaml | awk '{ print $1 }')" >> /CONFIG_HASH
-RUN ln -s /usr/local/bin/docker-entrypoint.sh /entrypoint.sh # backwards compat
+RUN mkdir -p /lib/supertokens \
+    && chown -R supertokens:supertokens /lib/supertokens \
+    && chmod +x /usr/local/bin/docker-entrypoint.sh \
+    && echo "$(md5sum /usr/lib/supertokens/config.yaml | awk '{ print $1 }')" >> /CONFIG_HASH \
+    && ln -s /usr/local/bin/docker-entrypoint.sh /entrypoint.sh
 EXPOSE 3567
 USER "supertokens"
 CMD ["/usr/lib/supertokens/jre/bin/java", "-classpath", "/usr/lib/supertokens/core/*:/usr/lib/supertokens/plugin-interface/*:/usr/lib/supertokens/ee/*", "io.supertokens.Main", "/usr/lib/supertokens", "DEV", "host=0.0.0.0", "test_mode", "tempDirLocation=/usr/lib/supertokens/temp", "configFile=/usr/lib/supertokens/temp/config.yaml"]
